@@ -2,9 +2,11 @@
 
 A tiny browser game: dodge the falling red rocks and grab the gold stars.
 
-## How to play
+### ▶ [Play it now](https://cyberpunk2083.github.io/starfall-dodge/)
 
-Open `index.html` in any web browser (double-click it).
+Works on computers and phones. Or download the repo and double-click `index.html`.
+
+## How to play
 
 | Control | Action |
 |---|---|
@@ -33,4 +35,3 @@ screen shake, floating score popups, and the game auto-pauses if you switch tabs
 - Lives / hearts instead of instant game over
 - A boss wave every 5 levels
 - An online leaderboard
-- Publish it with GitHub Pages so friends can play it
