@@ -11,9 +11,9 @@ Open `index.html` in any web browser (double-click it).
 - Catch **gold stars** for +50 points
 - It gets faster the longer you survive
 - Your best score is saved in your browser
+- Sound effects for start, stars, speed-ups, crashes and new records. Press **M** or the 🔊 button to mute
 
 ## Ideas to try next
 
-- Sound effects
 - A shield power-up
 - Levels with different colours

@@ -12,7 +12,11 @@
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
   h1 { margin: 0; font-size: 1.4rem; letter-spacing: .04em; }
   #hud { display: flex; gap: 24px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  #hud { align-items: center; }
   #hud b { color: var(--text); }
+  #mute { background: none; border: 1px solid #2a3358; border-radius: 8px; color: var(--text);
+    font-size: 1rem; padding: 2px 8px; cursor: pointer; }
+  #mute:hover { border-color: var(--accent); }
   canvas { background: var(--panel); border-radius: 12px; max-width: 100%; height: auto;
     box-shadow: 0 10px 40px rgba(0,0,0,.5); touch-action: none; }
   p.help { margin: 0; color: var(--muted); font-size: .9rem; text-align: center; }
@@ -23,9 +27,10 @@
   <div id="hud">
     <span>Score <b id="score">0</b></span>
     <span>Best <b id="best">0</b></span>
+    <button id="mute" type="button" title="Sound on/off (M)">🔊</button>
   </div>
   <canvas id="game" width="480" height="640"></canvas>
-  <p class="help">Move with ← → / A D, or the mouse / your finger. Dodge the red rocks, grab the gold stars.</p>
+  <p class="help">Move with ← → / A D, or the mouse / your finger. Dodge the red rocks, grab the gold stars. M mutes sound.</p>
 
 <script>
 const canvas = document.getElementById("game");
@@ -40,6 +45,54 @@ function saveBest(v) { try { localStorage.setItem("starfall-best", String(v)); }
 let best = loadBest();
 bestEl.textContent = best;
 
+// ---- Sound (made in code with the Web Audio API, no sound files needed) ----
+let audio = null;
+let muted = (() => { try { return localStorage.getItem("starfall-muted") === "1"; } catch { return false; } })();
+const muteBtn = document.getElementById("mute");
+function showMute() { muteBtn.textContent = muted ? "🔇" : "🔊"; }
+function toggleMute() {
+  muted = !muted; showMute();
+  try { localStorage.setItem("starfall-muted", muted ? "1" : "0"); } catch {}
+  muteBtn.blur();
+}
+showMute();
+muteBtn.addEventListener("click", toggleMute);
+
+function ensureAudio() { // browsers only allow sound after a key press or click
+  if (!audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch { audio = null; } }
+  if (audio && audio.state === "suspended") audio.resume();
+}
+// One beep: waveform, start/end pitch, length, volume, delay
+function tone(type, f1, f2, dur, vol = 0.2, delay = 0) {
+  if (muted || !audio) return;
+  const t = audio.currentTime + delay;
+  const osc = audio.createOscillator(), gain = audio.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(f1, t);
+  osc.frequency.exponentialRampToValueAtTime(f2, t + dur);
+  gain.gain.setValueAtTime(vol, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(t); osc.stop(t + dur);
+}
+function noise(dur, vol = 0.3) { // crunchy crash sound
+  if (muted || !audio) return;
+  const len = Math.floor(audio.sampleRate * dur);
+  const buf = audio.createBuffer(1, len, audio.sampleRate), data = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+  const src = audio.createBufferSource(), gain = audio.createGain(), filter = audio.createBiquadFilter();
+  filter.type = "lowpass"; filter.frequency.value = 1200;
+  gain.gain.value = vol;
+  src.buffer = buf; src.connect(filter).connect(gain).connect(audio.destination); src.start();
+}
+const sfx = {
+  start()  { tone("square", 330, 660, 0.12, 0.12); tone("square", 660, 990, 0.12, 0.12, 0.1); },
+  star()   { tone("sine", 880, 1320, 0.1, 0.2); tone("sine", 1320, 1760, 0.15, 0.18, 0.08); },
+  crash()  { noise(0.6, 0.35); tone("sawtooth", 220, 40, 0.6, 0.18); },
+  record() { [523, 659, 784, 1047].forEach((f, i) => tone("triangle", f, f, 0.16, 0.18, 0.35 + i * 0.12)); },
+  speedup(){ tone("triangle", 440, 880, 0.2, 0.08); },
+};
+
 // ---- Game state ----
 const player = { x: W / 2, y: H - 50, r: 16, speed: 360 };
 let rocks, stars, score, elapsed, spawnTimer, starTimer, state, keys = {}, pointerX = null;
@@ -48,14 +101,18 @@ function reset() {
   rocks = []; stars = [];
   score = 0; elapsed = 0; spawnTimer = 0; starTimer = 2;
   player.x = W / 2;
+  level = 1;
   state = "playing";
+  ensureAudio(); sfx.start();
 }
+let level = 1;
 state = "ready";
 rocks = []; stars = []; score = 0;
 
 // ---- Input ----
 addEventListener("keydown", e => {
   keys[e.key.toLowerCase()] = true;
+  if (e.key.toLowerCase() === "m") { ensureAudio(); toggleMute(); }
   if ((e.key === " " || e.key === "Enter") && state !== "playing") { reset(); e.preventDefault(); }
 });
 addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
@@ -103,10 +160,13 @@ function update(dt) {
     if (Math.hypot(k.x - player.x, k.y - player.y) < k.r + player.r - 4) { gameOver(); return; }
   }
   stars = stars.filter(s => {
-    if (Math.hypot(s.x - player.x, s.y - player.y) < s.r + player.r) { score += 50; return false; }
+    if (Math.hypot(s.x - player.x, s.y - player.y) < s.r + player.r) { score += 50; sfx.star(); return false; }
     return s.y < H + 20;
   });
   rocks = rocks.filter(k => k.y < H + 40);
+
+  // A little "whoosh" every 20 seconds as the game speeds up
+  if (Math.floor(elapsed / 20) + 1 > level) { level++; sfx.speedup(); }
 
   scoreEl.textContent = Math.floor(score);
 }
@@ -114,7 +174,8 @@ function update(dt) {
 function gameOver() {
   state = "over";
   const final = Math.floor(score);
-  if (final > best) { best = final; saveBest(best); bestEl.textContent = best; }
+  sfx.crash();
+  if (final > best) { best = final; saveBest(best); bestEl.textContent = best; sfx.record(); }
 }
 
 // ---- Drawing ----
