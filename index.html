@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Starfall Dodge</title>
+<style>
+  :root { --bg: #0b1020; --panel: #151c33; --text: #e8ecff; --muted: #8b93b8; --accent: #5ee7ff; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+    font-family: system-ui, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
+  h1 { margin: 0; font-size: 1.4rem; letter-spacing: .04em; }
+  #hud { display: flex; gap: 24px; font-variant-numeric: tabular-nums; color: var(--muted); }
+  #hud b { color: var(--text); }
+  canvas { background: var(--panel); border-radius: 12px; max-width: 100%; height: auto;
+    box-shadow: 0 10px 40px rgba(0,0,0,.5); touch-action: none; }
+  p.help { margin: 0; color: var(--muted); font-size: .9rem; text-align: center; }
+</style>
+</head>
+<body>
+  <h1>⭐ Starfall Dodge</h1>
+  <div id="hud">
+    <span>Score <b id="score">0</b></span>
+    <span>Best <b id="best">0</b></span>
+  </div>
+  <canvas id="game" width="480" height="640"></canvas>
+  <p class="help">Move with ← → / A D, or the mouse / your finger. Dodge the red rocks, grab the gold stars.</p>
+
+<script>
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d");
+const W = canvas.width, H = canvas.height;
+const scoreEl = document.getElementById("score");
+const bestEl = document.getElementById("best");
+
+// ---- Best score (saved in this browser only) ----
+function loadBest() { try { return Number(localStorage.getItem("starfall-best")) || 0; } catch { return 0; } }
+function saveBest(v) { try { localStorage.setItem("starfall-best", String(v)); } catch {} }
+let best = loadBest();
+bestEl.textContent = best;
+
+// ---- Game state ----
+const player = { x: W / 2, y: H - 50, r: 16, speed: 360 };
+let rocks, stars, score, elapsed, spawnTimer, starTimer, state, keys = {}, pointerX = null;
+
+function reset() {
+  rocks = []; stars = [];
+  score = 0; elapsed = 0; spawnTimer = 0; starTimer = 2;
+  player.x = W / 2;
+  state = "playing";
+}
+state = "ready";
+rocks = []; stars = []; score = 0;
+
+// ---- Input ----
+addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+  if ((e.key === " " || e.key === "Enter") && state !== "playing") { reset(); e.preventDefault(); }
+});
+addEventListener("keyup", e => { keys[e.key.toLowerCase()] = false; });
+function toCanvasX(clientX) { const r = canvas.getBoundingClientRect(); return (clientX - r.left) * (W / r.width); }
+canvas.addEventListener("pointermove", e => { pointerX = toCanvasX(e.clientX); });
+canvas.addEventListener("pointerdown", e => { pointerX = toCanvasX(e.clientX); if (state !== "playing") reset(); });
+canvas.addEventListener("pointerleave", () => { pointerX = null; });
+
+// ---- Spawning ----
+function difficulty() { return 1 + elapsed / 20; } // gets harder over time
+function spawnRock() {
+  const r = 10 + Math.random() * 18;
+  rocks.push({ x: r + Math.random() * (W - 2 * r), y: -r, r,
+    vy: (140 + Math.random() * 120) * difficulty(), spin: Math.random() * 6 });
+}
+function spawnStar() {
+  stars.push({ x: 20 + Math.random() * (W - 40), y: -12, r: 11, vy: 150, t: 0 });
+}
+
+// ---- Update ----
+function update(dt) {
+  if (state !== "playing") return;
+  elapsed += dt;
+  score += dt * 10;
+
+  let dir = 0;
+  if (keys["arrowleft"] || keys["a"]) dir -= 1;
+  if (keys["arrowright"] || keys["d"]) dir += 1;
+  if (dir !== 0) { player.x += dir * player.speed * dt; pointerX = null; }
+  else if (pointerX !== null) {
+    const diff = pointerX - player.x;
+    player.x += Math.sign(diff) * Math.min(Math.abs(diff), player.speed * 1.5 * dt);
+  }
+  player.x = Math.max(player.r, Math.min(W - player.r, player.x));
+
+  spawnTimer -= dt;
+  if (spawnTimer <= 0) { spawnRock(); spawnTimer = 0.55 / difficulty(); }
+  starTimer -= dt;
+  if (starTimer <= 0) { spawnStar(); starTimer = 3 + Math.random() * 3; }
+
+  for (const k of rocks) { k.y += k.vy * dt; k.spin += dt * 2; }
+  for (const s of stars) { s.y += s.vy * dt; s.t += dt; }
+
+  for (const k of rocks) {
+    if (Math.hypot(k.x - player.x, k.y - player.y) < k.r + player.r - 4) { gameOver(); return; }
+  }
+  stars = stars.filter(s => {
+    if (Math.hypot(s.x - player.x, s.y - player.y) < s.r + player.r) { score += 50; return false; }
+    return s.y < H + 20;
+  });
+  rocks = rocks.filter(k => k.y < H + 40);
+
+  scoreEl.textContent = Math.floor(score);
+}
+
+function gameOver() {
+  state = "over";
+  const final = Math.floor(score);
+  if (final > best) { best = final; saveBest(best); bestEl.textContent = best; }
+}
+
+// ---- Drawing ----
+const bgStars = Array.from({ length: 60 }, () => ({ x: Math.random() * W, y: Math.random() * H, s: Math.random() * 1.5 + .3 }));
+
+function drawStarShape(x, y, r, rot) {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = rot + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r;
+    ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
+  }
+  ctx.closePath();
+}
+
+function draw(dt) {
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = "#2a3358";
+  for (const b of bgStars) {
+    b.y += b.s * 20 * dt; if (b.y > H) { b.y = 0; b.x = Math.random() * W; }
+    ctx.fillRect(b.x, b.y, b.s, b.s);
+  }
+
+  for (const k of rocks) {
+    ctx.save(); ctx.translate(k.x, k.y); ctx.rotate(k.spin);
+    ctx.fillStyle = "#ff5a6e";
+    ctx.beginPath();
+    for (let i = 0; i < 7; i++) {
+      const a = i * Math.PI * 2 / 7, rr = k.r * (0.8 + (i % 2) * 0.25);
+      ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+
+  for (const s of stars) {
+    ctx.fillStyle = "#ffd34d";
+    drawStarShape(s.x, s.y, s.r, s.t * 3); ctx.fill();
+  }
+
+  // Player ship
+  ctx.save(); ctx.translate(player.x, player.y);
+  ctx.fillStyle = "#5ee7ff";
+  ctx.beginPath(); ctx.moveTo(0, -player.r); ctx.lineTo(player.r, player.r); ctx.lineTo(0, player.r * 0.5); ctx.lineTo(-player.r, player.r); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  if (state !== "playing") {
+    ctx.fillStyle = "rgba(11,16,32,.75)"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#e8ecff"; ctx.textAlign = "center";
+    ctx.font = "bold 32px system-ui, sans-serif";
+    ctx.fillText(state === "ready" ? "Starfall Dodge" : "Game over", W / 2, H / 2 - 30);
+    ctx.font = "18px system-ui, sans-serif"; ctx.fillStyle = "#8b93b8";
+    if (state === "over") ctx.fillText("Score: " + Math.floor(score), W / 2, H / 2 + 5);
+    ctx.fillText("Press Space or click to " + (state === "ready" ? "start" : "play again"), W / 2, H / 2 + 40);
+  }
+}
+
+// ---- Main loop ----
+let last = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  update(dt); draw(dt);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
