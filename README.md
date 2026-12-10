@@ -6,14 +6,31 @@ A tiny browser game: dodge the falling red rocks and grab the gold stars.
 
 Open `index.html` in any web browser (double-click it).
 
-- Move: **← →** or **A / D**, or the mouse / your finger
-- Dodge the **red rocks**: one hit and it's game over
-- Catch **gold stars** for +50 points
-- It gets faster the longer you survive
-- Your best score is saved in your browser
-- Sound effects for start, stars, speed-ups, crashes and new records. Press **M** or the 🔊 button to mute
+| Control | Action |
+|---|---|
+| **← →** or **A / D**, mouse, or finger | Move |
+| **Space** / click | Start or play again |
+| **P** / **Esc** / ⏸ button | Pause |
+| **M** / 🔊 button | Mute |
+
+## What's in the sky
+
+- 🔴 **Red rocks**: one hit and it's game over (unless you have a shield)
+- ⭐ **Gold stars**: +50 points. Catch them within 4 seconds of each other for a **combo**: x2, x3, x4…
+- 🔵 **Blue ring, shield**: a bubble around your ship that blocks one hit
+- 🟣 **Purple ring, slow-mo**: slows everything except you for 5 seconds
+
+The game speeds up every 20 seconds (a new **level**). From level 3, rocks start drifting sideways.
+Your best score is saved in your browser.
+
+## Effects
+
+Sounds are generated in code (no audio files), plus particle bursts, an engine trail,
+screen shake, floating score popups, and the game auto-pauses if you switch tabs.
 
 ## Ideas to try next
 
-- A shield power-up
-- Levels with different colours
+- Lives / hearts instead of instant game over
+- A boss wave every 5 levels
+- An online leaderboard
+- Publish it with GitHub Pages so friends can play it
